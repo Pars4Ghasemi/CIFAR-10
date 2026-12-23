@@ -59,6 +59,25 @@ ResNet-9 takes about 39 s per epoch.
 
 See [docs/DASHBOARD.md](docs/DASHBOARD.md).
 
+## Citation
+
+Models are trained and evaluated on [CIFAR-10](https://cave.cs.toronto.edu/kriz/cifar.html),
+created by Alex Krizhevsky, Vinod Nair and Geoffrey Hinton:
+
+> Alex Krizhevsky. [Learning Multiple Layers of Features from Tiny
+> Images](https://cave.cs.toronto.edu/kriz/learning-features-2009-TR.pdf). Technical report,
+> University of Toronto, 2009.
+
+```bibtex
+@techreport{krizhevsky2009learning,
+  author      = {Alex Krizhevsky},
+  title       = {Learning Multiple Layers of Features from Tiny Images},
+  institution = {University of Toronto},
+  year        = {2009}
+}
+```
+
 ## License
 
 The code is MIT licensed, see [LICENSE](LICENSE). The CIFAR-10 images are not covered by it.
+Third-party licenses are listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

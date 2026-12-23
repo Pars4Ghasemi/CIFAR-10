@@ -30,8 +30,9 @@ Runs trained with `--subset` (smoke runs) are not listed.
 
 The [live demo](https://pars4ghasemi.github.io/CIFAR-10/) is the same UI with the models exported to
 ONNX and run in the browser by ONNX Runtime Web (pinned version and hash in
-`src/cifar10/site/__init__.py`). Test results are precomputed, with at most 12 images per
-confusion cell. It is a snapshot: rebuild and republish after retraining.
+`src/cifar10/site/__init__.py`). The confusion matrix is precomputed. No CIFAR-10
+images are published, so the example-image gallery exists only in the local server. License texts
+are copied from `src/cifar10/site/notices/`; refresh them when the runtime version changes. It is a snapshot: rebuild and republish after retraining.
 
 ```sh
 uv run python -m cifar10.site --runs-dir runs --data-dir data --out site
