@@ -4,7 +4,14 @@ import pytest
 import torch
 from torch import nn
 
-from cifar10.engine import evaluate, train_one_epoch
+from cifar10.config import Config
+from cifar10.engine import (
+    build_optimizer,
+    build_scheduler,
+    evaluate,
+    train_one_epoch,
+)
+from cifar10.models import build_model
 
 
 def _tiny_model() -> nn.Module:
@@ -69,3 +76,31 @@ def test_non_finite_gradient_raises_without_updating() -> None:
     with pytest.raises(FloatingPointError, match="gradient"):
         train_one_epoch(model, _batches([4]), optimizer, None)
     assert torch.equal(model[1].weight, before)
+
+
+def test_optimizer_decays_only_weights_with_ndim_above_one() -> None:
+    model = build_model("resnet9")
+    optimizer = build_optimizer(model, Config())
+    decay, no_decay = optimizer.param_groups
+    assert decay["weight_decay"] == 5e-4
+    assert no_decay["weight_decay"] == 0.0
+    assert all(p.ndim > 1 for p in decay["params"])
+    assert all(p.ndim <= 1 for p in no_decay["params"])
+    total = len(decay["params"]) + len(no_decay["params"])
+    assert total == len(list(model.parameters()))
+    assert optimizer.defaults["nesterov"]
+
+
+def test_one_cycle_lr_start_peak_end() -> None:
+    config = Config(epochs=10, max_lr=0.2, pct_start=0.2)
+    optimizer = build_optimizer(_tiny_model(), config)
+    scheduler = build_scheduler(optimizer, config, steps_per_epoch=10)
+    lrs = []
+    for _ in range(100):
+        lrs.append(optimizer.param_groups[0]["lr"])
+        optimizer.step()
+        scheduler.step()
+    assert math.isclose(lrs[0], 0.2 / 25)
+    assert math.isclose(max(lrs), 0.2)
+    assert lrs.index(max(lrs)) == 19
+    assert math.isclose(lrs[-1], 0.2 / 25 / 1e4)

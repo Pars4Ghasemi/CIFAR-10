@@ -13,13 +13,31 @@ from cifar10.contracts import EpochMetrics
 
 
 def build_optimizer(model: nn.Module, config: Config) -> torch.optim.SGD:
-    raise NotImplementedError
+    """Nesterov SGD; weight decay only on params with ndim > 1."""
+    params = [p for p in model.parameters() if p.requires_grad]
+    groups = [
+        {
+            "params": [p for p in params if p.ndim > 1],
+            "weight_decay": config.weight_decay,
+        },
+        {"params": [p for p in params if p.ndim <= 1], "weight_decay": 0.0},
+    ]
+    return torch.optim.SGD(
+        groups, lr=config.max_lr, momentum=config.momentum, nesterov=True
+    )
 
 
 def build_scheduler(
     optimizer: Optimizer, config: Config, steps_per_epoch: int
 ) -> torch.optim.lr_scheduler.OneCycleLR:
-    raise NotImplementedError
+    """Cosine one-cycle schedule, stepped once per batch."""
+    return torch.optim.lr_scheduler.OneCycleLR(
+        optimizer,
+        max_lr=config.max_lr,
+        total_steps=config.epochs * steps_per_epoch,
+        pct_start=config.pct_start,
+        anneal_strategy="cos",
+    )
 
 
 def _totals(loss_sum: Tensor, correct: Tensor, num_samples: int) -> EpochMetrics:
