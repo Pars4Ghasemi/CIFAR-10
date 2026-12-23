@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; img-src 'self' blob: data:">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Pixel Inspector · CIFAR-10</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="static/style.css">
+</head>
+<body>
+  <header>
+    <h1><span class="mark" aria-hidden="true"></span>Pixel Inspector</h1>
+    <p>What a small CNN sees in 32 × 32 pixels, and where it goes wrong.</p>
+    <label class="picker">Model <select id="model"></select></label>
+    <dl id="stats"></dl>
+  </header>
+  <p class="notice">
+    The model knows only 10 classes and learned from tiny images. Anything else still
+    gets one of those 10 labels, and your own photos will do worse than the test score.
+    <strong>Everything runs in your browser: your images are never uploaded.</strong>
+    The first ResNet-9 prediction downloads about 26 MB.
+  </p>
+  <p id="status" role="status" hidden></p>
+
+  <main>
+    <section id="try">
+      <h2>Try it</h2>
+      <div class="bench">
+        <div>
+          <canvas id="pad" width="320" height="320" aria-label="Drawing pad and image preview"></canvas>
+          <video id="video" playsinline muted hidden></video>
+          <div class="tools">
+            <label class="button">Upload<input id="file" type="file" accept="image/*" hidden></label>
+            <button id="camera" type="button">Webcam</button>
+            <button id="snap" type="button" hidden>Capture</button>
+            <button id="clear" type="button">Clear</button>
+            <label>Ink <input id="ink" type="color" value="#1b1d24"></label>
+            <label>Brush <input id="brush" type="range" min="6" max="60" value="22"></label>
+          </div>
+          <p class="hint">Draw, drop an image on the square, upload or use the webcam.</p>
+        </div>
+        <div class="specimen">
+          <figure>
+            <canvas id="tiny" width="32" height="32"></canvas>
+            <figcaption>Model input, 32 × 32</figcaption>
+          </figure>
+          <figure>
+            <canvas id="heat" width="32" height="32"></canvas>
+            <figcaption id="heat-caption">Why that answer</figcaption>
+          </figure>
+          <button id="explain" type="button" disabled>Explain</button>
+          <p class="hint">Red: hiding this area lowers the top class. Blue: it raises it.</p>
+        </div>
+        <ol id="bars" class="bars" aria-live="polite"></ol>
+      </div>
+    </section>
+
+    <section id="errors">
+      <h2>Test-set mistakes</h2>
+      <p id="test-note" class="hint"></p>
+      <div class="split" id="test-view" hidden>
+        <div class="scroll"><table id="matrix"></table></div>
+        <div>
+          <h3 id="cell-title">Pick a cell</h3>
+          <div id="gallery"></div>
+        </div>
+      </div>
+    </section>
+
+    <section id="training">
+      <h2>Training runs</h2>
+      <ul id="legend"></ul>
+      <div class="charts">
+        <figure><figcaption>Validation accuracy</figcaption><svg id="chart-val_accuracy"></svg></figure>
+        <figure><figcaption>Validation loss</figcaption><svg id="chart-val_loss"></svg></figure>
+        <figure><figcaption>Training loss (label-smoothed)</figcaption><svg id="chart-train_loss"></svg></figure>
+        <figure><figcaption>Learning rate</figcaption><svg id="chart-lr"></svg></figure>
+      </div>
+      <p id="readout" class="hint">Hover or tap a chart to read values.</p>
+    </section>
+  </main>
+  <p class="notice">Source: <a href="https://github.com/Pars4Ghasemi/CIFAR-10">GitHub</a>. Test images are from CIFAR-10 (Krizhevsky, 2009).</p>
+  <script src="static/app.js" type="module"></script>
+</body>
+</html>
