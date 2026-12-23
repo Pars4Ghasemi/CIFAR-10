@@ -3,6 +3,9 @@
 ResNet-9 (6.57M parameters) for CIFAR-10 in plain PyTorch, with a linear softmax baseline.
 Design and interfaces: [docs/DESIGN.md](docs/DESIGN.md).
 
+**[Live demo](https://pars4ghasemi.github.io/CIFAR-10/)**: classify your own drawings and images and browse
+the model's mistakes. It runs entirely in your browser; nothing is uploaded.
+
 ## Setup
 
 ```sh

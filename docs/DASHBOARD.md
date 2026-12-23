@@ -25,3 +25,19 @@ Runs trained with `--subset` (smoke runs) are not listed.
 - The model knows 10 classes; any other image still gets one of those labels.
 - The first confusion matrix for a model scores all 10,000 test images, then is cached.
 - Only point `--runs-dir` and `--data-dir` at files you trust: the dataset files are pickles.
+
+## Static copy (GitHub Pages)
+
+The [live demo](https://pars4ghasemi.github.io/CIFAR-10/) is the same UI with the models exported to
+ONNX and run in the browser by ONNX Runtime Web (pinned version and hash in
+`src/cifar10/site/__init__.py`). Test results are precomputed, with at most 12 images per
+confusion cell. It is a snapshot: rebuild and republish after retraining.
+
+```sh
+uv run python -m cifar10.site --runs-dir runs --data-dir data --out site
+python3 -m http.server -d site 8766           # preview at http://127.0.0.1:8766
+```
+
+The build needs trained runs, the dataset and network access for the runtime (or
+`--ort-archive`). `site/` is git-ignored on `main`; its contents are published on the
+`gh-pages` branch.
