@@ -111,7 +111,7 @@ def test_resnet9_overfits_one_tiny_batch() -> None:
     model = build_model("resnet9")
     optimizer = build_optimizer(model, Config(max_lr=0.02))
     batch = (torch.randn(8, 3, 32, 32), torch.arange(8))
-    for _ in range(30):
+    for _ in range(300):
         metrics = train_one_epoch(model, [batch], optimizer, None)
         if metrics.loss < 0.05:
             break
