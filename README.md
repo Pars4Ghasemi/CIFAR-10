@@ -1,3 +1,57 @@
 # cifar10
 
-See [docs/DESIGN.md](docs/DESIGN.md).
+ResNet-9 (6.57M parameters) for CIFAR-10 in plain PyTorch, with a linear softmax baseline.
+Design and interfaces: [docs/DESIGN.md](docs/DESIGN.md).
+
+## Setup
+
+```sh
+uv sync --locked
+```
+
+## Train and evaluate
+
+```sh
+uv run python -m cifar10.train --subset 2048 --epochs 1 --run-dir runs/smoke   # plumbing check
+uv run python -m cifar10.train --run-dir runs/resnet9
+uv run python -m cifar10.train --model linear --max-lr 0.01 --run-dir runs/linear
+uv run python -m cifar10.evaluate --run-dir runs/resnet9
+```
+
+The dataset (about 170 MB) is downloaded to `data/` on first use and checked against its MD5.
+The device is picked as cuda, then mps, then cpu (`--device` overrides it).
+Add `--resume` with the same flags to continue an interrupted run from `last.pt`.
+
+The smoke run only checks plumbing: with 8 steps the one-cycle warmup lasts about one step,
+so its loss diverges.
+
+Each run directory holds `config.json`, `env.json`, `train.log`, `metrics.jsonl`,
+`last.pt`, `best.pt` and, after evaluation, `test.json`.
+
+## Data protocol
+
+- 45,000 train / 5,000 validation, stratified, seed 42. Normalisation stats come from train only.
+- `best.pt` is selected by validation accuracy. The 10,000 test images are used once per model.
+
+## Tests
+
+```sh
+uv run ruff check --fix . && uv run ruff format . && uv run pytest -q
+```
+
+Tests are offline and run on CPU.
+
+## Results
+
+One run each, seed 42, torch 2.16.0 on an Apple M5 (mps). `best.pt` chosen on validation.
+
+| Model | Best epoch | Val accuracy | Test accuracy | Test loss |
+|---|---|---|---|---|
+| Linear baseline | 23 | 40.22% | 38.86% | 1.767 |
+| ResNet-9 | 24 | 92.84% | 91.92% | 0.313 |
+
+ResNet-9 takes about 39 s per epoch.
+
+## Dashboard
+
+See [docs/DASHBOARD.md](docs/DASHBOARD.md).
