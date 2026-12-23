@@ -104,3 +104,15 @@ def test_one_cycle_lr_start_peak_end() -> None:
     assert math.isclose(max(lrs), 0.2)
     assert lrs.index(max(lrs)) == 19
     assert math.isclose(lrs[-1], 0.2 / 25 / 1e4)
+
+
+def test_resnet9_overfits_one_tiny_batch() -> None:
+    torch.manual_seed(0)
+    model = build_model("resnet9")
+    optimizer = build_optimizer(model, Config(max_lr=0.02))
+    batch = (torch.randn(8, 3, 32, 32), torch.arange(8))
+    for _ in range(30):
+        metrics = train_one_epoch(model, [batch], optimizer, None)
+        if metrics.loss < 0.05:
+            break
+    assert metrics.loss < 0.05
