@@ -29,10 +29,30 @@ ORT_FILES = (
     "ort-wasm-simd-threaded.mjs",
     "ort-wasm-simd-threaded.wasm",
 )
-SAMPLES_PER_CELL = 12
 
 _HERE = Path(__file__).parent
 _DASHBOARD = _HERE.parent / "dashboard" / "static"
+_PROJECT_LICENSE = _HERE.parents[2] / "LICENSE"
+# License texts that must ship with the files they cover: source -> site path.
+_NOTICES = {
+    _PROJECT_LICENSE: "LICENSE.txt",
+    _HERE / "notices" / "onnxruntime-LICENSE": "vendor/LICENSE.txt",
+    _HERE / "notices" / "onnxruntime-ThirdPartyNotices.txt": (
+        "vendor/ThirdPartyNotices.txt"
+    ),
+}
+_FOOTER = """</main>
+  <footer class="notice">
+    <p><a href="https://github.com/Pars4Ghasemi/CIFAR-10">Source</a>,
+    <a href="LICENSE.txt">MIT license</a>. Runs on ONNX Runtime Web
+    (<a href="vendor/LICENSE.txt">license</a>,
+    <a href="vendor/ThirdPartyNotices.txt">third-party notices</a>).</p>
+    <p>Models trained and evaluated on CIFAR-10. Alex Krizhevsky,
+    <a href="https://cave.cs.toronto.edu/kriz/learning-features-2009-TR.pdf">Learning
+    Multiple Layers of Features from Tiny Images</a>, technical report,
+    University of Toronto, 2009. CIFAR-10 was created by Alex Krizhevsky,
+    Vinod Nair and Geoffrey Hinton.</p>
+  </footer>"""
 _CSP = (
     "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; "
     "worker-src 'self' blob:; img-src 'self' blob: data:"
@@ -59,10 +79,6 @@ def fetch_runtime(
             if member is None:
                 raise ValueError(f"{name} is missing from the archive")
             (out / name).write_bytes(member.read())
-    (out / "LICENSE.txt").write_text(
-        f"onnxruntime-web {ORT_VERSION}, MIT License, (c) Microsoft Corporation.\n"
-        "https://github.com/microsoft/onnxruntime/blob/main/LICENSE\n"
-    )
 
 
 def export_onnx(checkpoint_path: Path, out: Path) -> None:
@@ -113,11 +129,7 @@ def _page(html: str) -> str:
             "images are never uploaded.</strong>\n    The first ResNet-9 prediction "
             "downloads about 26 MB.\n  </p>"
         ),
-        "</main>": (
-            '</main>\n  <p class="notice">Source: <a href='
-            '"https://github.com/Pars4Ghasemi/CIFAR-10">GitHub</a>. Test images are '
-            "from CIFAR-10 (Krizhevsky, 2009).</p>"
-        ),
+        "</main>": _FOOTER,
     }
     for old, new in replacements.items():
         if html.count(old) != 1:
@@ -158,6 +170,8 @@ def build(
         shutil.copy(_DASHBOARD / name, out / "static" / name)
     shutil.copy(_HERE / "backend.js", out / "static" / "backend.js")
     runtime(out / "vendor")
+    for source, target in _NOTICES.items():
+        shutil.copy(source, out / target)
 
     history = inspector.metrics()
     for entry in listed:
@@ -165,7 +179,7 @@ def build(
         path = Path(runs_dir) / name / "best.pt"
         export_onnx(path, out / "models" / f"{name}.onnx")
         entry.update(checkpoint.read_checkpoint(path)["stats"])
-        _write_test_views(inspector, name, out / "data")
+        _write_confusion(inspector, name, out / "data")
     _write(out / "data" / "site.json", {"classes": CLASSES, "models": listed})
     _write(
         out / "data" / "metrics.json",
@@ -173,19 +187,11 @@ def build(
     )
 
 
-def _write_test_views(inspector: Inspector, name: str, out: Path) -> None:
+def _write_confusion(inspector: Inspector, name: str, out: Path) -> None:
+    """Publish counts only: the static site ships no dataset images."""
     try:
         confusion = inspector.confusion(name)
     except Unavailable:
         # The message from the server would contain local paths.
-        _write(out / f"confusion-{name}.json", {"unavailable": True})
-        return
+        confusion = {"unavailable": True}
     _write(out / f"confusion-{name}.json", confusion)
-    for truth in range(len(CLASSES)):
-        cells = []
-        for pred in range(len(CLASSES)):
-            found = inspector.samples(name, truth, pred, SAMPLES_PER_CELL)
-            for item in found:
-                item["pixels"] = base64.b64encode(item["pixels"]).decode("ascii")
-            cells.append(found)
-        _write(out / f"samples-{name}-{truth}.json", cells)

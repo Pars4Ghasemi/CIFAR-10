@@ -110,8 +110,5 @@ export async function confusion(name) {
   return result;
 }
 
-export async function samples(name, truth, pred) {
-  const cells = await cached(`samples ${name} ${truth}`, () =>
-    get(`data/samples-${encodeURIComponent(name)}-${truth}.json`));
-  return cells[pred];
-}
+// Dataset images are not published, so the page shows counts only.
+export const samples = null;

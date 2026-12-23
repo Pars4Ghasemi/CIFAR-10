@@ -35,11 +35,16 @@ def test_build_writes_relative_self_contained_site(
     assert [m["name"] for m in info["models"]] == ["linear", "untested"]
     assert info["models"][0]["mean"] == [0.5, 0.5, 0.5]
     matrix = json.loads((out / "data" / "confusion-linear.json").read_text())["matrix"]
-    cells = json.loads((out / "data" / "samples-linear-0.json").read_text())
-    assert [len(cell) for cell in cells] == matrix[0]
+    assert len(matrix) == 10
+    assert not list((out / "data").glob("samples-*"))
+    assert all(b"pixels" not in p.read_bytes() for p in (out / "data").iterdir())
+    assert "export const samples = null" in (out / "static" / "backend.js").read_text()
+    assert "Learning\n    Multiple Layers of Features from Tiny Images" in page
+    for target in ("LICENSE.txt", "vendor/LICENSE.txt"):
+        assert "Permission is hereby granted" in (out / target).read_text()
+    assert (out / "vendor" / "ThirdPartyNotices.txt").stat().st_size > 100_000
     hidden = json.loads((out / "data" / "confusion-untested.json").read_text())
     assert hidden == {"unavailable": True}
-    assert not list((out / "data").glob("samples-untested-*"))
     for path in out.rglob("*"):
         if path.is_file():
             assert str(tmp_path).encode() not in path.read_bytes(), path
