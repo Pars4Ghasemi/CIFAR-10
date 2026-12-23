@@ -99,3 +99,71 @@ def test_stats_ignore_val_pixels(fake_cifar_dir: Path) -> None:
     before = data.compute_stats(train)
     val.images.zero_()
     assert data.compute_stats(train) == before
+
+
+CPU = torch.device("cpu")
+UNIT = data.Stats(mean=(0.0, 0.0, 0.0), std=(1.0, 1.0, 1.0))
+
+
+def _split(n: int = 20) -> data.DataSplit:
+    images = torch.randint(1, 256, (n, 3, 32, 32), dtype=torch.uint8)
+    return data.DataSplit(images, torch.arange(n))
+
+
+def _collect(split: data.DataSplit, **kwargs: object) -> list:
+    return list(data.iterate_batches(split, UNIT, 8, CPU, **kwargs))
+
+
+def test_batch_shapes_counts_and_drop_last() -> None:
+    split = _split()
+    train, evaluation = _collect(split, train=True), _collect(split, train=False)
+    assert data.num_batches(split, 8, train=True) == len(train) == 2
+    assert data.num_batches(split, 8, train=False) == len(evaluation) == 3
+    x, y = train[0]
+    assert x.shape == (8, 3, 32, 32) and x.dtype == torch.float32
+    assert y.shape == (8,) and y.dtype == torch.int64
+    assert len(evaluation[-1][1]) == 4
+
+
+def test_eval_keeps_order_and_never_augments() -> None:
+    split = _split()
+    batches = _collect(split, train=False, augment=True, cutout=8)
+    assert torch.equal(torch.cat([y for _, y in batches]), split.labels)
+    assert torch.allclose(torch.cat([x for x, _ in batches]), split.images / 255)
+
+
+def test_stream_is_determined_by_seed_and_epoch() -> None:
+    split = _split()
+    kwargs = {"train": True, "augment": True, "cutout": 8, "seed": 3}
+    first = _collect(split, epoch=1, **kwargs)
+    torch.manual_seed(123)  # global RNG must not matter
+    second = _collect(split, epoch=1, **kwargs)
+    other = _collect(split, epoch=2, **kwargs)
+    for (x1, y1), (x2, y2) in zip(first, second, strict=True):
+        assert torch.equal(x1, x2) and torch.equal(y1, y2)
+    assert not torch.equal(first[0][1], other[0][1])
+    assert not torch.equal(first[0][0], other[0][0])
+
+
+def test_augment_is_a_crop_or_its_mirror() -> None:
+    split = _split(8)
+    x, y = _collect(split, train=True, augment=True, cutout=0)[0]
+    padded = torch.nn.functional.pad(split.images / 255, (4, 4, 4, 4))
+    for image, label in zip(x, y, strict=True):
+        crops = padded[label].unfold(1, 32, 1).unfold(2, 32, 1)  # [3,9,9,32,32]
+        crops = crops.permute(1, 2, 0, 3, 4).reshape(81, 3, 32, 32)
+        candidates = torch.cat([crops, crops.flip(3)])
+        assert (candidates - image).abs().amax((1, 2, 3)).min() < 1e-6
+
+
+def test_cutout_zeroes_one_square() -> None:
+    x = torch.ones(16, 3, 32, 32)
+    plain = data._augment(x, 0, torch.Generator().manual_seed(0))
+    out = data._augment(x, 8, torch.Generator().manual_seed(0))
+    # Same generator seed: identical crop and flip, so any difference is the hole.
+    holes = (out != plain).any(1)  # [B,32,32]
+    for hole, image in zip(holes, out, strict=True):
+        rows, cols = torch.nonzero(hole, as_tuple=True)
+        assert 0 < len(rows) <= 64
+        assert rows.max() - rows.min() < 8 and cols.max() - cols.min() < 8
+        assert (image[:, hole] == 0).all()

@@ -103,7 +103,8 @@ def compute_stats(train: DataSplit) -> Stats:
 
 def num_batches(split: DataSplit, batch_size: int, train: bool) -> int:
     """Number of batches iterate_batches yields."""
-    raise NotImplementedError
+    n = len(split.labels)
+    return n // batch_size if train else (n + batch_size - 1) // batch_size
 
 
 def iterate_batches(
@@ -119,4 +120,49 @@ def iterate_batches(
     epoch: int = 0,
 ) -> Iterator[tuple[torch.Tensor, torch.Tensor]]:
     """Yield normalised (x, y) batches on device."""
-    raise NotImplementedError
+    if not 0 <= cutout <= 32:
+        raise ValueError(f"cutout must be in [0, 32], got {cutout}")
+    entropy = np.random.SeedSequence([seed, epoch]).generate_state(1, np.uint64)[0]
+    generator = torch.Generator().manual_seed(int(entropy) >> 1)
+    n = len(split.labels)
+    order = torch.randperm(n, generator=generator) if train else torch.arange(n)
+    mean = torch.tensor(stats.mean, dtype=torch.float32, device=device)
+    std = torch.tensor(stats.std, dtype=torch.float32, device=device)
+    for i in range(num_batches(split, batch_size, train)):
+        index = order[i * batch_size : (i + 1) * batch_size]
+        x = split.images[index].to(device).float() / 255
+        x = (x - mean[:, None, None]) / std[:, None, None]
+        if train and augment:
+            x = _augment(x, cutout, generator)
+        yield x, split.labels[index].to(device)
+
+
+def _augment(x: torch.Tensor, cutout: int, generator: torch.Generator) -> torch.Tensor:
+    """Pad-4 random crop, horizontal flip and one square cutout, per sample.
+
+    All random numbers come from the CPU generator, so they match on every device.
+    """
+    batch, device = x.shape[0], x.device
+
+    def draw(high: int) -> torch.Tensor:
+        return torch.randint(high, (batch,), generator=generator).to(device)
+
+    span = torch.arange(32, device=device)
+    rows = draw(9)[:, None] + span  # [B,32]
+    cols = draw(9)[:, None] + span
+    padded = torch.nn.functional.pad(x, (4, 4, 4, 4))  # zero is the train mean
+    x = padded[
+        torch.arange(batch, device=device)[:, None, None, None],
+        torch.arange(3, device=device)[None, :, None, None],
+        rows[:, None, :, None],
+        cols[:, None, None, :],
+    ]
+    flip = draw(2).bool()
+    x = torch.where(flip[:, None, None, None], x.flip(3), x)
+    if cutout:
+        top, left = draw(33 - cutout)[:, None], draw(33 - cutout)[:, None]
+        in_rows = (span >= top) & (span < top + cutout)  # [B,32]
+        in_cols = (span >= left) & (span < left + cutout)
+        hole = in_rows[:, :, None] & in_cols[:, None, :]  # [B,32,32]
+        x = x.masked_fill(hole[:, None], 0.0)
+    return x
