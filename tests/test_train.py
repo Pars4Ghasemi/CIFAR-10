@@ -1,4 +1,4 @@
-"""fit() with the data, model and engine layers faked."""
+"""fit() and evaluate_test() with the data, model and engine layers faked."""
 
 import json
 from dataclasses import replace
@@ -8,7 +8,8 @@ import pytest
 import torch
 from torch import nn
 
-from cifar10 import data, engine, models, train
+from cifar10 import data, engine, evaluate, models, train
+from cifar10.checkpoint import save_checkpoint
 from cifar10.config import Config
 from cifar10.contracts import DataSplit, EpochMetrics, Stats
 
@@ -153,3 +154,66 @@ def test_fresh_run_refuses_existing_checkpoint(tmp_path: Path, fake: dict) -> No
     train.fit(_config(tmp_path))
     with pytest.raises(FileExistsError):
         train.fit(_config(tmp_path))
+
+
+EVAL_STATS = Stats(mean=(0.1, 0.2, 0.3), std=(0.4, 0.5, 0.6))
+
+
+def test_evaluates_best_checkpoint_and_writes_json(
+    tmp_path: Path, monkeypatch, capsys
+) -> None:
+    saved = nn.Sequential(nn.Flatten(), nn.Linear(3072, 10))
+    optimizer = torch.optim.SGD(saved.parameters(), lr=0.1)
+    save_checkpoint(
+        tmp_path / "best.pt",
+        model=saved,
+        optimizer=optimizer,
+        scheduler=torch.optim.lr_scheduler.OneCycleLR(
+            optimizer, max_lr=0.1, total_steps=2
+        ),
+        epoch=4,
+        best_val_accuracy=0.7,
+        best_epoch=4,
+        config=Config(data_dir="saved-data", batch_size=16),
+        stats=EVAL_STATS,
+    )
+    seen = {}
+    split = DataSplit(torch.zeros(1), torch.zeros(1))
+
+    def load_test(data_dir: str) -> DataSplit:
+        seen["data_dir"] = data_dir
+        return split
+
+    def iterate_batches(split, stats, batch_size, device, *, train):
+        seen.update(stats=stats, batch_size=batch_size, train=train)
+        return iter([])
+
+    def fake_evaluate(model, batches) -> EpochMetrics:
+        torch.testing.assert_close(model[1].weight, saved[1].weight)
+        return EpochMetrics(loss=1.5, accuracy=0.65, num_samples=20)
+
+    monkeypatch.setattr(
+        models,
+        "build_model",
+        lambda name: nn.Sequential(nn.Flatten(), nn.Linear(3072, 10)),
+    )
+    monkeypatch.setattr(data, "load_test", load_test)
+    monkeypatch.setattr(data, "iterate_batches", iterate_batches)
+    monkeypatch.setattr(engine, "evaluate", fake_evaluate)
+
+    evaluate.main(["--run-dir", str(tmp_path), "--device", "cpu"])
+
+    assert seen == {
+        "data_dir": "saved-data",
+        "stats": EVAL_STATS,
+        "batch_size": 16,
+        "train": False,
+    }
+    assert json.loads((tmp_path / "test.json").read_text()) == {
+        "test_loss": 1.5,
+        "test_accuracy": 0.65,
+        "num_samples": 20,
+        "epoch": 4,
+        "best_val_accuracy": 0.7,
+    }
+    assert "test_accuracy=0.6500" in capsys.readouterr().out
