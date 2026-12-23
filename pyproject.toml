@@ -24,6 +24,8 @@ select = ["E", "F", "I", "B", "UP"]
 [dependency-groups]
 dev = [
     "httpx>=0.29.0",
+    "onnx>=1.24.0",
+    "onnxscript>=0.7.2",
     "pytest>=9.2.0",
     "ruff>=0.17.8",
 ]
