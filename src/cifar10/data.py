@@ -60,7 +60,26 @@ def load_train_val(
     data_dir: str, val_size: int, seed: int, subset: int | None = None
 ) -> tuple[DataSplit, DataSplit]:
     """Return the stratified (train, val) split of the training batches."""
-    raise NotImplementedError
+    full = _read_batches(download_cifar10(data_dir), _TRAIN_FILES)
+    per_class = val_size // 10
+    generator = torch.Generator().manual_seed(seed)
+    train_parts, val_parts = [], []
+    for label in range(10):
+        members = torch.nonzero(full.labels == label).flatten()
+        if len(members) <= per_class:
+            raise ValueError(f"val_size={val_size} leaves no train data for {label}")
+        members = members[torch.randperm(len(members), generator=generator)]
+        val_parts.append(members[:per_class])
+        train_parts.append(members[per_class:])
+    train_idx, val_idx = torch.cat(train_parts), torch.cat(val_parts)
+    train_idx = train_idx[torch.randperm(len(train_idx), generator=generator)]
+    val_idx = val_idx[torch.randperm(len(val_idx), generator=generator)]
+    if subset is not None:
+        train_idx, val_idx = train_idx[:subset], val_idx[:subset]
+    return (
+        DataSplit(full.images[train_idx], full.labels[train_idx]),
+        DataSplit(full.images[val_idx], full.labels[val_idx]),
+    )
 
 
 def load_test(data_dir: str) -> DataSplit:
@@ -70,7 +89,16 @@ def load_test(data_dir: str) -> DataSplit:
 
 def compute_stats(train: DataSplit) -> Stats:
     """Per-channel mean and std of the train split, in [0,1] units."""
-    raise NotImplementedError
+    # Histogram of the 256 pixel values: exact, and avoids a float copy of the split.
+    levels = torch.arange(256, dtype=torch.float64) / 255
+    means, stds = [], []
+    for channel in range(3):
+        pixels = train.images[:, channel].flatten().long()
+        probs = torch.bincount(pixels, minlength=256).double() / pixels.numel()
+        mean = (probs * levels).sum()
+        means.append(mean.item())
+        stds.append((probs * (levels - mean) ** 2).sum().sqrt().item())
+    return Stats(mean=tuple(means), std=tuple(stds))
 
 
 def num_batches(split: DataSplit, batch_size: int, train: bool) -> int:
