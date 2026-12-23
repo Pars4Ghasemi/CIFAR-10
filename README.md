@@ -58,3 +58,7 @@ ResNet-9 takes about 39 s per epoch.
 ## Dashboard
 
 See [docs/DASHBOARD.md](docs/DASHBOARD.md).
+
+## License
+
+The code is MIT licensed, see [LICENSE](LICENSE). The CIFAR-10 images are not covered by it.
