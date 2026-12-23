@@ -13,6 +13,7 @@ uv run python -m cifar10.train --subset 2048 --epochs 1 --run-dir runs/smoke
 uv run python -m cifar10.train --run-dir runs/resnet9
 uv run python -m cifar10.train --model linear --max-lr 0.01 --run-dir runs/linear
 uv run python -m cifar10.evaluate --run-dir runs/resnet9                # test set, once
+uv run python -m cifar10.dashboard                                      # http://127.0.0.1:8000
 ```
 
 ## Layout (`src/cifar10/`)
@@ -24,6 +25,7 @@ uv run python -m cifar10.evaluate --run-dir runs/resnet9                # test s
 | `models.py`, `engine.py` | ResNet-9 and baseline, train/eval epoch, optimizer |
 | `checkpoint.py`, `logs.py` | resumable checkpoints, run logging |
 | `train.py`, `evaluate.py` | fit loop and final test evaluation |
+| `dashboard/` | FastAPI model inspector, see `docs/DASHBOARD.md` |
 
 ## Rules
 
