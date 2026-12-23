@@ -170,6 +170,11 @@ async function showCell(truth, pred, button) {
   $("matrix").querySelector("[aria-pressed=true]")?.setAttribute("aria-pressed", "false");
   button.setAttribute("aria-pressed", "true");
   $("cell-title").textContent = `True ${classes[truth]}, predicted ${classes[pred]}`;
+  if (!backend.samples) {
+    const count = button.textContent;
+    $("gallery").replaceChildren(`${count} test images. Sample images are not published here; run the local dashboard to see them.`);
+    return;
+  }
   try {
     const found = await backend.samples(current(), truth, pred);
     if (ticket !== cellTicket) return;
