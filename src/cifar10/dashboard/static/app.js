@@ -1,3 +1,5 @@
+import * as backend from "./backend.js";
+
 const $ = (id) => document.getElementById(id);
 const SVG = "http://www.w3.org/2000/svg";
 const pad = $("pad"), tiny = $("tiny"), heat = $("heat"), video = $("video");
@@ -15,12 +17,6 @@ const el = (tag, props = {}, ...children) => {
 const percent = (v) => (v == null ? "n/a" : `${(v * 100).toFixed(1)}%`);
 const current = () => $("model").value;
 
-async function api(path, options) {
-  const response = await fetch(path, options);
-  const body = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(body.detail || `request failed (${response.status})`);
-  return body;
-}
 function report(error) {
   $("status").hidden = !error;
   $("status").textContent = error ? error.message || String(error) : "";
@@ -64,7 +60,7 @@ async function predict(body = pixels()) {
   input = body;
   if (!current()) return;
   try {
-    const { probabilities } = await api(`/api/predict?model=${encodeURIComponent(current())}`, { method: "POST", body });
+    const { probabilities } = await backend.predict(current(), body);
     if (ticket !== predictTicket) return;
     const ranked = probabilities.map((p, i) => [classes[i], p]).sort((a, b) => b[1] - a[1]);
     $("bars").replaceChildren(...ranked.map(([name, p]) => {
@@ -81,7 +77,7 @@ async function explain() {
   const ticket = predictTicket;
   $("explain").disabled = true;
   try {
-    const result = await api(`/api/occlusion?model=${encodeURIComponent(current())}`, { method: "POST", body: input });
+    const result = await backend.occlusion(current(), input);
     if (ticket !== predictTicket) return;
     const values = result.heat.flat();
     const peak = Math.max(...values.map(Math.abs), 1e-9);
@@ -175,7 +171,7 @@ async function showCell(truth, pred, button) {
   button.setAttribute("aria-pressed", "true");
   $("cell-title").textContent = `True ${classes[truth]}, predicted ${classes[pred]}`;
   try {
-    const found = await api(`/api/test/samples?model=${encodeURIComponent(current())}&true=${truth}&pred=${pred}`);
+    const found = await backend.samples(current(), truth, pred);
     if (ticket !== cellTicket) return;
     $("gallery").replaceChildren(...found.map((sample) => {
       const canvas = el("canvas", { width: 32, height: 32 });
@@ -206,7 +202,7 @@ async function showErrors() {
   $("cell-title").textContent = "Pick a cell";
   $("test-note").textContent = "Scoring the 10,000 test images…";
   try {
-    const { matrix, accuracy, num_samples } = await api(`/api/test/confusion?model=${encodeURIComponent(current())}`);
+    const { matrix, accuracy, num_samples } = await backend.confusion(current());
     if (ticket !== errorsTicket) return;
     $("test-note").textContent = `${percent(accuracy)} of ${num_samples.toLocaleString()} test images correct. Rows are the truth, columns the prediction. Shading ignores the correct diagonal so mistakes stand out.`;
     const worst = Math.max(1, ...matrix.flatMap((row, t) => row.filter((_, p) => p !== t)));
@@ -304,7 +300,7 @@ function select() {
 async function start() {
   blank();
   try {
-    const [listing, metrics] = await Promise.all([api("/api/models"), api("/api/metrics")]);
+    const [listing, metrics] = await Promise.all([backend.models(), backend.metrics()]);
     ({ classes, models } = listing);
     curves = Object.entries(metrics).filter(([, records]) => records.length);
     $("legend").replaceChildren(...curves.map(([name], i) => {

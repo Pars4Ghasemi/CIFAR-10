@@ -8,3 +8,4 @@ __pycache__/
 .env
 *.pt
 .DS_Store
+/site/
